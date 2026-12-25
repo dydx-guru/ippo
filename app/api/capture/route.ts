@@ -1,0 +1,90 @@
+import { NextResponse } from "next/server";
+import { daysBetween, isDate, localToday } from "@/lib/dates";
+import { createLimiter } from "@/lib/rateLimit";
+import { extractTasks, SarvamError, transcribe } from "@/lib/sarvam";
+import type { CaptureError, CaptureResult } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+const MAX_TEXT = 1_000;
+
+const checkLimit = createLimiter(Number(process.env.CAPTURES_PER_DAY) || 300);
+
+const EXTENSION: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/mp4": "m4a",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "audio/mpeg": "mp3",
+};
+
+function fail(status: number, error: string) {
+  return NextResponse.json<CaptureError>({ error }, { status });
+}
+
+/** The browser knows the student's date; the server only checks that it is plausible. */
+function readToday(value: unknown): string {
+  const server = localToday();
+  return isDate(value) && Math.abs(daysBetween(server, value)) <= 1 ? value : server;
+}
+
+export async function POST(req: Request) {
+  if (!process.env.SARVAM_API_KEY && !process.env.SARVAM_BASE_URL) {
+    return fail(503, "Ippo isn't connected to Sarvam yet. Add SARVAM_API_KEY to .env.local and restart.");
+  }
+
+  let audio: Blob | null = null;
+  let typed = "";
+  let today: string;
+  try {
+    if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("audio");
+      audio = file instanceof Blob ? file : null;
+      today = readToday(form.get("today"));
+    } else {
+      const body = (await req.json()) as { text?: unknown; today?: unknown };
+      typed = typeof body.text === "string" ? body.text.trim() : "";
+      today = readToday(body.today);
+    }
+  } catch {
+    return fail(400, "That request couldn't be read. Try again.");
+  }
+
+  const type = audio?.type.split(";")[0] ?? "";
+  if (audio) {
+    if (!EXTENSION[type]) return fail(415, "This browser records in a format Ippo can't read. Type the task instead.");
+    if (audio.size === 0) return fail(400, "Nothing was recorded. Try again.");
+    if (audio.size > MAX_AUDIO_BYTES) return fail(413, "That recording is too long. Keep it under 30 seconds.");
+  } else if (!typed) {
+    return fail(400, "Say or type something to add.");
+  } else if (typed.length > MAX_TEXT) {
+    return fail(413, `That's too long. Keep it under ${MAX_TEXT} characters.`);
+  }
+
+  const visitor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const limit = checkLimit(visitor);
+  if (limit === "visitor") return fail(429, "That's a lot in a short time. Wait a few minutes, then try again.");
+  if (limit === "day") return fail(429, "Ippo has reached today's limit for everyone. Try again tomorrow.");
+
+  try {
+    const transcript = audio
+      ? await transcribe(new Blob([audio], { type }), `note.${EXTENSION[type]}`)
+      : typed;
+    if (!transcript) return NextResponse.json<CaptureResult>({ transcript: "", tasks: [] });
+    return NextResponse.json<CaptureResult>({ transcript, tasks: await extractTasks(transcript, today) });
+  } catch (err) {
+    console.error("capture failed:", err);
+    if (err instanceof SarvamError) {
+      if (err.status === 402) return fail(502, "The Sarvam credits have run out.");
+      if (err.status === 401 || err.status === 403) return fail(502, "Sarvam didn't accept the API key.");
+      if (err.status === 429) return fail(502, "Sarvam is busy. Wait a moment, then try again.");
+    }
+    if (err instanceof Error && err.name === "TimeoutError") {
+      return fail(504, "That took too long. Check your connection, then try again.");
+    }
+    return fail(502, "Ippo couldn't sort that. Try again, or type it instead.");
+  }
+}

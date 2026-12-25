@@ -1,0 +1,523 @@
+/* Two states of a task, two surfaces: a full yellow slab for the one thing to do
+   now, and a plain list for everything that can wait. */
+
+:root {
+  color-scheme: light dark;
+  --ink: #17204a;
+  --auto: #ffc61a;
+  --ground: light-dark(#ffffff, #10163a);
+  --text: light-dark(#17204a, #eef0fb);
+  --soft: light-dark(#5a6285, #a9b0d3);
+  --line: light-dark(#dde1ef, #2c3567);
+  --field: light-dark(#eef1f9, #1c2450);
+  --late: light-dark(#b3261e, #ff9d94);
+  --classes: light-dark(#2456d6, #8fb0ff);
+  --placements: light-dark(#0b7a4e, #5fd3a0);
+  --clubs: light-dark(#b8236f, #ff92c6);
+  --personal: light-dark(#6d48c9, #bda4ff);
+  --edge: max(20px, env(safe-area-inset-left));
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+  font: 400 1.0625rem/1.4 "Anek Tamil Variable", "Noto Sans Tamil", system-ui, sans-serif;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid var(--classes);
+  outline-offset: 2px;
+}
+
+.now :focus-visible {
+  outline-color: var(--ink);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+.now > *,
+.later,
+.notice,
+.capture {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+/* Now */
+
+.now {
+  background: var(--auto);
+  color: var(--ink);
+  padding: calc(18px + env(safe-area-inset-top)) var(--edge) 28px;
+  min-height: 46dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.brand {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: auto;
+}
+
+.brand span + span {
+  font-weight: 450;
+}
+
+.now-title {
+  display: block;
+  margin-top: 32px;
+  text-align: left;
+  font-size: clamp(2.5rem, 11.5vw, 4rem);
+  font-weight: 750;
+  font-stretch: 82%;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.now-title.quiet {
+  opacity: 0.45;
+}
+
+.now-hint {
+  margin-top: 14px;
+  max-width: 34em;
+  font-size: 1.125rem;
+}
+
+.now-meta,
+.row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+}
+
+.now-meta {
+  margin-top: 12px;
+  font-size: 1.125rem;
+}
+
+.slips {
+  font-weight: 650;
+}
+
+.now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.solid,
+.outline,
+.later-options button {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 8px;
+  font-weight: 650;
+}
+
+.solid {
+  background: var(--ink);
+  color: #fff;
+}
+
+.outline {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.outline[aria-expanded="true"] {
+  background: rgb(23 32 74 / 0.12);
+}
+
+.later-menu {
+  display: contents;
+}
+
+.later-options {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.later-options button {
+  padding-inline: 14px;
+  background: rgb(255 255 255 / 0.6);
+}
+
+/* Later */
+
+.later {
+  max-width: calc(640px + 2 * var(--edge));
+  padding: 26px var(--edge) 32px;
+}
+
+.later h2 {
+  font-size: 1.125rem;
+  font-weight: 450;
+  line-height: 1.2;
+}
+
+.later h2 span {
+  font-weight: 700;
+}
+
+.box {
+  --tone: var(--personal);
+  margin-top: 22px;
+}
+
+.box[data-box="classes"] {
+  --tone: var(--classes);
+}
+.box[data-box="placements"] {
+  --tone: var(--placements);
+}
+.box[data-box="clubs"] {
+  --tone: var(--clubs);
+}
+
+.box h3 {
+  color: var(--tone);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.box ul {
+  list-style: none;
+  padding: 0;
+}
+
+.box li {
+  border-bottom: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  margin-left: -11px;
+}
+
+.tick {
+  flex: none;
+  width: 44px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+}
+
+.tick::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--tone);
+  border-radius: 5px;
+}
+
+.tick:hover::before,
+.tick:active::before {
+  background: var(--tone);
+}
+
+.row-body {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 0 12px 4px;
+  text-align: left;
+}
+
+.row-title {
+  display: block;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.row-meta {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.row-meta [data-late] {
+  color: var(--late);
+  font-weight: 600;
+}
+
+/* Editing */
+
+.editor {
+  display: grid;
+  gap: 14px;
+  padding: 14px 0 18px;
+}
+
+.now .editor {
+  margin-top: 28px;
+  padding: 0;
+}
+
+.editor label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.editor input,
+.editor select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--field);
+  font-size: 1.0625rem;
+  font-weight: 450;
+}
+
+.now .editor {
+  color-scheme: light;
+}
+
+.now .editor input,
+.now .editor select {
+  background: #fff;
+  color: var(--ink);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-actions button:not(.solid) {
+  min-height: 48px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+
+.editor-actions .delete {
+  margin-left: auto;
+  color: var(--late);
+}
+
+.now .editor-actions .delete {
+  color: #8c1d18;
+}
+
+.later .solid {
+  background: light-dark(var(--ink), var(--auto));
+  color: light-dark(#fff, var(--ink));
+}
+
+/* Capture */
+
+footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--ground);
+  border-top: 1px solid var(--line);
+  padding: 0 var(--edge) calc(12px + env(safe-area-inset-bottom));
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.notice:not(:empty) {
+  padding-top: 10px;
+}
+
+.notice > div {
+  flex: 1;
+  min-width: 0;
+  padding-block: 9px;
+  font-weight: 600;
+}
+
+.notice[data-problem] > div {
+  color: var(--late);
+}
+
+.notice .heard {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.notice button {
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 650;
+}
+
+.notice button:last-child {
+  margin-right: -10px;
+  color: var(--soft);
+  font-weight: 450;
+}
+
+.capture {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.capture input {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--field);
+}
+
+.capture input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+.mic {
+  --level: 0;
+  flex: none;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--auto);
+  color: var(--ink);
+  box-shadow: 0 0 0 calc(var(--level) * 14px) rgb(255 198 26 / 0.35);
+}
+
+.mic svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mic svg rect {
+  fill: currentColor;
+  stroke: none;
+}
+
+.mic:disabled {
+  opacity: 0.55;
+}
+
+.mic[data-busy] {
+  opacity: 1;
+  animation: working 1s ease-in-out infinite alternate;
+}
+
+@keyframes working {
+  to {
+    opacity: 0.4;
+  }
+}
+
+.add {
+  min-height: 56px;
+  padding: 0 24px;
+  border-radius: 28px;
+  background: var(--auto);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.recording p {
+  flex: 1;
+  display: grid;
+  text-align: right;
+  line-height: 1.25;
+  font-weight: 650;
+}
+
+.recording .left {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.recording > button:first-child {
+  min-height: 48px;
+  padding-right: 16px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic[data-busy] {
+    animation: none;
+    opacity: 0.55;
+  }
+  .mic {
+    box-shadow: none;
+  }
+}

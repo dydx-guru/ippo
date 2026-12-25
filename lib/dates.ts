@@ -1,0 +1,51 @@
+/** Calendar-date helpers. All dates are YYYY-MM-DD strings with no time zone. */
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function isDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** Today in the device's own time zone. */
+export function localToday(now = new Date()): string {
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${m}-${d}`;
+}
+
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+export function weekday(date: string): string {
+  return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
+}
+
+/** The next given weekday strictly after `date` (0 = Sunday). */
+export function nextWeekday(date: string, day: number): string {
+  const current = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return addDays(date, (day - current + 7) % 7 || 7);
+}
+
+export function describeDue(dueOn: string | null, today: string): string {
+  if (!dueOn) return "No date";
+  const n = daysBetween(today, dueOn);
+  if (n < -1) return `${-n} days late`;
+  if (n === -1) return "1 day late";
+  if (n === 0) return "Today";
+  if (n === 1) return "Tomorrow";
+  if (n < 7) return weekday(dueOn);
+  return new Date(`${dueOn}T00:00:00Z`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}

@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { addDays, describeDue, isDate, nextWeekday } from "@/lib/dates";
+import { buildSystemPrompt, MAX_TASKS, parseTasks } from "@/lib/extract";
+import { createLimiter } from "@/lib/rateLimit";
+import { createTask, putOff, reschedule, splitNow } from "@/lib/tasks";
+import type { Task } from "@/lib/types";
+
+const today = "2026-12-25"; // a Friday
+const make = (over: Partial<Task>): Task => ({
+  ...createTask({ title: "x", box: "classes", dueOn: null }, new Date("2026-12-20T00:00:00Z")),
+  ...over,
+});
+
+describe("dates", () => {
+  it("rejects impossible dates", () => {
+    expect(isDate("2026-02-30")).toBe(false);
+    expect(isDate("25-12-2026")).toBe(false);
+    expect(isDate("2028-02-29")).toBe(true);
+  });
+  it("crosses the year", () => expect(addDays("2026-12-31", 1)).toBe("2027-01-01"));
+  it("finds the next weekday strictly after today", () => {
+    expect(nextWeekday(today, 5)).toBe("2027-01-01");
+    expect(nextWeekday(today, 6)).toBe("2026-12-26");
+  });
+  it("describes due dates", () => {
+    expect(describeDue(today, today)).toBe("Today");
+    expect(describeDue("2026-12-24", today)).toBe("1 day late");
+    expect(describeDue("2026-12-28", today)).toBe("Monday");
+    expect(describeDue("2027-01-10", today)).toBe("10 Jan");
+  });
+});
+
+describe("prompt", () => {
+  it("gives the model a calendar to look dates up in", () => {
+    const p = buildSystemPrompt(today);
+    expect(p).toContain("Friday 2026-12-25 (today)");
+    expect(p).toContain("Friday 2027-01-01");
+  });
+});
+
+describe("parseTasks", () => {
+  it("reads fenced JSON", () => {
+    expect(parseTasks('```json\n{"tasks":[{"title":" Call  Amma ","box":"personal","due_on":null}]}\n```')).toEqual([
+      { title: "Call Amma", box: "personal", dueOn: null },
+    ]);
+  });
+  it("repairs unknown boxes and bad dates, and drops empty titles", () => {
+    const reply = { tasks: [{ title: "Pay fee", box: "money", due_on: "Friday" }, { title: "  " }, null] };
+    expect(parseTasks(JSON.stringify(reply))).toEqual([{ title: "Pay fee", box: "personal", dueOn: null }]);
+  });
+  it("caps the number of tasks", () => {
+    const tasks = Array.from({ length: 30 }, (_, i) => ({ title: `t${i}`, box: "clubs", due_on: null }));
+    expect(parseTasks(JSON.stringify({ tasks }))).toHaveLength(MAX_TASKS);
+  });
+  it("throws on a reply that is not a task list", () => {
+    expect(() => parseTasks("Sure, I can help!")).toThrow();
+    expect(() => parseTasks('{"answer":1}')).toThrow();
+  });
+});
+
+describe("slips", () => {
+  it("counts only moves to a later date", () => {
+    const t = make({ dueOn: today });
+    expect(reschedule(t, addDays(today, 1), today).slipCount).toBe(1);
+    expect(reschedule(t, addDays(today, -1), today).slipCount).toBe(0);
+    expect(reschedule(t, null, today).slipCount).toBe(0);
+    expect(reschedule(make({}), today, today).slipCount).toBe(0);
+  });
+  it("steps aside today and returns to the top tomorrow", () => {
+    const moved = putOff(make({ id: "moved", dueOn: today }), "2026-12-28", today);
+    const other = make({ id: "other" });
+    expect(splitNow([moved, other], today).now?.id).toBe("other");
+    expect(splitNow([moved, other], addDays(today, 1)).now?.id).toBe("moved");
+  });
+});
+
+describe("splitNow", () => {
+  it("puts due work first, then the most avoided, then the soonest", () => {
+    const due = make({ id: "due", dueOn: today });
+    const avoided = make({ id: "avoided", dueOn: "2027-01-05", slipCount: 2 });
+    const soon = make({ id: "soon", dueOn: "2026-12-26" });
+    const undated = make({ id: "undated" });
+    const done = make({ id: "done", dueOn: "2026-12-01", doneAt: "2026-12-02T00:00:00Z" });
+    const { now, later } = splitNow([undated, done, soon, avoided, due], today);
+    expect(now?.id).toBe("due");
+    expect(later.map((t) => t.id)).toEqual(["avoided", "soon", "undated"]);
+  });
+  it("handles an empty list", () => expect(splitNow([], today)).toEqual({ now: null, later: [] }));
+});
+
+describe("limiter", () => {
+  it("limits one visitor, then recovers", () => {
+    const check = createLimiter(1000);
+    for (let i = 0; i < 20; i++) expect(check("a", 0)).toBe("ok");
+    expect(check("a", 0)).toBe("visitor");
+    expect(check("b", 0)).toBe("ok");
+    expect(check("a", 11 * 60_000)).toBe("ok");
+  });
+  it("limits everyone per day", () => {
+    const check = createLimiter(2);
+    check("a", 0);
+    check("b", 0);
+    expect(check("c", 0)).toBe("day");
+    expect(check("c", 86_400_001)).toBe("ok");
+  });
+});

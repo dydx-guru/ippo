@@ -1,0 +1,32 @@
+{
+  "name": "ippo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A voice-first chief of staff for students, built on Sarvam AI.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "fake": "node scripts/fake-sarvam.mjs",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:sarvam": "node --env-file=.env.local scripts/check-sarvam.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-tamil": "^6.0.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
