@@ -40,10 +40,6 @@ const readTitle = (value: unknown) => (typeof value === "string" ? value.trim().
 
 /** Takes what the student said. With `stuckOn`, a task title, it returns one small step instead of tasks. */
 export async function POST(req: Request) {
-  if (!process.env.SARVAM_API_KEY && !process.env.SARVAM_BASE_URL) {
-    return fail(503, "Ippo isn't connected to Sarvam yet. Add SARVAM_API_KEY to .env.local and restart.");
-  }
-
   let audio: Blob | null = null;
   let typed = "";
   let today: string;
@@ -79,8 +75,12 @@ export async function POST(req: Request) {
     return fail(413, `That's too long. Keep it under ${MAX_TEXT} characters.`);
   }
 
-  // Ahead of the limit, so nobody in trouble is told to wait.
+  // Ahead of the key check and the limit, so nobody in trouble gets an error instead.
   if (soundsDistressed(typed)) return support(typed);
+
+  if (!process.env.SARVAM_API_KEY && !process.env.SARVAM_BASE_URL) {
+    return fail(503, "Ippo isn't connected to Sarvam yet. Add SARVAM_API_KEY to .env.local and restart.");
+  }
 
   const visitor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   const limit = checkLimit(visitor);
