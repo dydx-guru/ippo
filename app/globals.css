@@ -195,6 +195,44 @@ main {
   background: rgb(255 255 255 / 0.6);
 }
 
+/* Stuck */
+
+.stuck {
+  margin-top: 32px;
+}
+
+.stuck > p:first-child {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.stuck h2 {
+  margin-top: 6px;
+  font-size: clamp(1.75rem, 7.5vw, 2.5rem);
+  font-weight: 750;
+  font-stretch: 88%;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.countdown {
+  margin-top: 14px;
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stuck .later-options:not(:empty) {
+  margin-top: 20px;
+}
+
+.stuck .later-options button:disabled {
+  opacity: 0.55;
+}
+
 /* Later */
 
 .later {

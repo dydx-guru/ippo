@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { daysBetween, isDate, localToday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { createLimiter } from "@/lib/rateLimit";
-import { extractTasks, SarvamError, transcribe } from "@/lib/sarvam";
+import { extractTasks, findStep, SarvamError, transcribe } from "@/lib/sarvam";
 import type { CaptureError, CaptureResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -10,6 +10,7 @@ export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 const MAX_TEXT = 1_000;
+const MAX_TITLE = 200;
 
 const checkLimit = createLimiter(Number(process.env.CAPTURES_PER_DAY) || 300);
 
@@ -35,6 +36,9 @@ function readToday(value: unknown): string {
   return isDate(value) && Math.abs(daysBetween(server, value)) <= 1 ? value : server;
 }
 
+const readTitle = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, MAX_TITLE) : "");
+
+/** Takes what the student said. With `stuckOn`, a task title, it returns one small step instead of tasks. */
 export async function POST(req: Request) {
   if (!process.env.SARVAM_API_KEY && !process.env.SARVAM_BASE_URL) {
     return fail(503, "Ippo isn't connected to Sarvam yet. Add SARVAM_API_KEY to .env.local and restart.");
@@ -43,16 +47,22 @@ export async function POST(req: Request) {
   let audio: Blob | null = null;
   let typed = "";
   let today: string;
+  let stuckOn = "";
+  let tried = "";
   try {
     if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
       const form = await req.formData();
       const file = form.get("audio");
       audio = file instanceof Blob ? file : null;
       today = readToday(form.get("today"));
+      stuckOn = readTitle(form.get("stuckOn"));
+      tried = readTitle(form.get("tried"));
     } else {
-      const body = (await req.json()) as { text?: unknown; today?: unknown };
+      const body = (await req.json()) as { text?: unknown; today?: unknown; stuckOn?: unknown; tried?: unknown };
       typed = typeof body.text === "string" ? body.text.trim() : "";
       today = readToday(body.today);
+      stuckOn = readTitle(body.stuckOn);
+      tried = readTitle(body.tried);
     }
   } catch {
     return fail(400, "That request couldn't be read. Try again.");
@@ -83,6 +93,9 @@ export async function POST(req: Request) {
       : typed;
     if (!transcript) return NextResponse.json<CaptureResult>({ transcript: "", tasks: [], distress: false });
     if (soundsDistressed(transcript)) return support(transcript);
+    if (stuckOn) {
+      return NextResponse.json<CaptureResult>({ transcript, tasks: [], ...(await findStep(stuckOn, transcript, tried)) });
+    }
     return NextResponse.json<CaptureResult>({ transcript, ...(await extractTasks(transcript, today)) });
   } catch (err) {
     console.error("capture failed:", err);

@@ -2,15 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { describeDue, localToday } from "@/lib/dates";
+import { soundsDistressed } from "@/lib/distress";
 import { openStore, type TaskStore } from "@/lib/store";
+import { FALLBACK_STEP } from "@/lib/stuck";
 import { createTask, putOff, reschedule, splitNow } from "@/lib/tasks";
-import { BOX_LABEL, BOXES, type Box, type CaptureError, type CaptureResult, type Task } from "@/lib/types";
+import { BOX_LABEL, BOXES, type Box, type CaptureError, type CaptureResult, type Step, type Task } from "@/lib/types";
 import { CaptureBar } from "./CaptureBar";
 import { LaterMenu } from "./LaterMenu";
+import { StuckPanel, type Stuck } from "./StuckPanel";
 import { Support } from "./Support";
 import { TaskEditor } from "./TaskEditor";
 
 type Notice = { text: string; heard?: string; undo?: () => void; problem?: boolean };
+
+const STUCK_KEY = "ippo.stuck.v1";
 
 export function Ippo() {
   const store = useRef<TaskStore | null>(null);
@@ -18,6 +23,7 @@ export function Ippo() {
   const [today, setToday] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sorting, setSorting] = useState(false);
+  const [stuck, setStuck] = useState<Stuck | null>(null);
   const [support, setSupport] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -25,6 +31,11 @@ export function Ippo() {
     const refresh = () => setToday(localToday());
     refresh();
     document.addEventListener("visibilitychange", refresh);
+    try {
+      setStuck(JSON.parse(sessionStorage.getItem(STUCK_KEY) ?? "null") as Stuck | null);
+    } catch {
+      // A lost timer only means starting the step again.
+    }
     store.current = openStore();
     store.current.load().then(setTasks, () => {
       setTasks([]);
@@ -33,7 +44,14 @@ export function Ippo() {
     return () => document.removeEventListener("visibilitychange", refresh);
   }, []);
 
-  const { now, later } = useMemo(() => splitNow(tasks ?? [], today), [tasks, today]);
+  // Phones drop background tabs, so a running step has to survive a reload.
+  useEffect(() => {
+    if (tasks !== null) sessionStorage.setItem(STUCK_KEY, JSON.stringify(stuck));
+  }, [stuck, tasks]);
+
+  const { now, later } = useMemo(() => splitNow(tasks ?? [], today, stuck?.taskId), [tasks, today, stuck?.taskId]);
+  const stuckNow = stuck && stuck.taskId === now?.id ? stuck : null;
+  const asking = stuckNow?.phase === "ask" || stuckNow?.phase === "pulled";
 
   const notSaved = () =>
     setNotice({ text: "That change wasn't saved. Check your connection, then try again.", problem: true });
@@ -66,27 +84,65 @@ export function Ippo() {
     setNotice({ text: `Deleted: ${task.title}`, undo: () => put([task]) });
   }
 
+  async function send(input: Blob | string, extra: Record<string, string> = {}) {
+    let init: RequestInit;
+    if (typeof input === "string") {
+      init = {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: input, today, ...extra }),
+      };
+    } else {
+      const form = new FormData();
+      form.append("audio", input);
+      for (const [key, value] of Object.entries({ today, ...extra })) form.append(key, value);
+      init = { body: form };
+    }
+    const res = await fetch("/api/capture", { method: "POST", ...init });
+    return { status: res.status, body: (await res.json()) as CaptureResult | CaptureError };
+  }
+
+  function showSupport() {
+    setStuck(null);
+    setSupport(true);
+  }
+
+  /** What's in the way, or what pulled them away. Either one gets a new small step. */
+  async function answer(task: Task, input: Blob | string): Promise<boolean> {
+    // The student may have pressed Back while waiting.
+    const give = (step: Step) => setStuck((s) => (s?.taskId === task.id ? { taskId: task.id, phase: "step", step } : s));
+    setSorting(true);
+    setNotice(null);
+    try {
+      const { status, body } = await send(input, { stuckOn: task.title, tried: stuck?.step?.text ?? "" });
+      if ("error" in body) {
+        if (status >= 500 || status === 429) give(FALLBACK_STEP);
+        else setNotice({ text: body.error, problem: true });
+        return status >= 500 || status === 429;
+      }
+      if (body.distress) showSupport();
+      else if (body.step) give(body.step);
+      else setNotice({ text: "No words came through. Try again, closer to the microphone.", problem: true });
+      return body.distress || !!body.step;
+    } catch {
+      if (typeof input === "string" && soundsDistressed(input)) showSupport();
+      else give(FALLBACK_STEP);
+      return true;
+    } finally {
+      setSorting(false);
+    }
+  }
+
   async function capture(input: Blob | string): Promise<boolean> {
     setSorting(true);
     setNotice(null);
     try {
-      let init: RequestInit;
-      if (typeof input === "string") {
-        init = { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: input, today }) };
-      } else {
-        const form = new FormData();
-        form.append("audio", input);
-        form.append("today", today);
-        init = { body: form };
-      }
-      const res = await fetch("/api/capture", { method: "POST", ...init });
-      const body = (await res.json()) as CaptureResult | CaptureError;
+      const { body } = await send(input);
       if ("error" in body) {
         setNotice({ text: body.error, problem: true });
         return false;
       }
       if (body.distress) {
-        setSupport(true);
+        showSupport();
         return true;
       }
       const heard = typeof input === "string" ? undefined : body.transcript;
@@ -142,6 +198,22 @@ export function Ippo() {
           ) : now ? (
             editing === now.id ? (
               editor(now)
+            ) : stuckNow ? (
+              <StuckPanel
+                title={now.title}
+                stuck={stuckNow}
+                busy={sorting}
+                onSay={(text) => void answer(now, text)}
+                onStart={() =>
+                  setStuck({ ...stuckNow, phase: "timing", endsAt: Date.now() + (stuckNow.step?.minutes ?? 5) * 60_000 })
+                }
+                onTimeUp={() => setStuck({ ...stuckNow, phase: "pulled" })}
+                onDid={() => {
+                  setStuck(null);
+                  setNotice({ text: "That’s a start. Keep going, or mark it done." });
+                }}
+                onClose={() => setStuck(null)}
+              />
             ) : (
               <>
                 <button className="now-title" onClick={() => setEditing(now.id)} aria-label={`Edit ${now.title}`}>
@@ -155,6 +227,9 @@ export function Ippo() {
                     Done
                   </button>
                   <LaterMenu key={now.id} today={today} dueOn={now.dueOn} onPick={(d) => move(now, d)} />
+                  <button className="outline" onClick={() => setStuck({ taskId: now.id, phase: "ask" })}>
+                    I’m stuck
+                  </button>
                 </div>
               </>
             )
@@ -226,7 +301,8 @@ export function Ippo() {
         <CaptureBar
           busy={sorting}
           ready={tasks !== null}
-          onCapture={capture}
+          asking={asking}
+          onCapture={(input, isAnswer) => (isAnswer && stuckNow && now ? answer(now, input) : capture(input))}
           onError={(text) => setNotice({ text, problem: true })}
           onStart={() => setNotice(null)}
         />

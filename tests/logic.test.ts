@@ -3,6 +3,7 @@ import { addDays, describeDue, isDate, nextWeekday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { buildSystemPrompt, MAX_TASKS, parseTasks } from "@/lib/extract";
 import { createLimiter } from "@/lib/rateLimit";
+import { parseStep } from "@/lib/stuck";
 import { createTask, putOff, reschedule, splitNow } from "@/lib/tasks";
 import type { Task } from "@/lib/types";
 
@@ -80,6 +81,23 @@ describe("distress", () => {
   });
 });
 
+describe("parseStep", () => {
+  const reply = (over: object) => JSON.stringify({ distress: false, step: "Open the manual", minutes: 3, ...over });
+  it("keeps every step to five minutes or less", () => {
+    expect(parseStep(reply({})).step).toEqual({ text: "Open the manual", minutes: 3 });
+    expect(parseStep(reply({ minutes: 45 })).step?.minutes).toBe(5);
+    expect(parseStep(reply({ minutes: -2 })).step?.minutes).toBe(1);
+    expect(parseStep(reply({ minutes: "soon" })).step?.minutes).toBe(5);
+  });
+  it("refuses an empty step or one long enough to be the assignment", () => {
+    expect(() => parseStep(reply({ step: " " }))).toThrow();
+    expect(() => parseStep(reply({ step: "word ".repeat(60) }))).toThrow();
+  });
+  it("gives no step when the model reports distress", () => {
+    expect(parseStep(reply({ distress: true }))).toEqual({ step: null, distress: true });
+  });
+});
+
 describe("slips", () => {
   it("counts only moves to a later date", () => {
     const t = make({ dueOn: today });
@@ -106,6 +124,14 @@ describe("splitNow", () => {
     const { now, later } = splitNow([undated, done, soon, avoided, due], today);
     expect(now?.id).toBe("due");
     expect(later.map((t) => t.id)).toEqual(["avoided", "soon", "undated"]);
+  });
+  it("keeps the task being worked on in place", () => {
+    const due = make({ id: "due", dueOn: today });
+    const working = make({ id: "working" });
+    const { now, later } = splitNow([due, working], today, "working");
+    expect(now?.id).toBe("working");
+    expect(later.map((t) => t.id)).toEqual(["due"]);
+    expect(splitNow([due], today, "gone").now?.id).toBe("due");
   });
   it("handles an empty list", () => expect(splitNow([], today)).toEqual({ now: null, later: [] }));
 });

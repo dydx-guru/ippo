@@ -26,6 +26,8 @@ export const TASK_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+export const DISTRESS_RULE = `- distress: true if the student talks about suicide, hurting themselves, not wanting to live, feeling hopeless or unable to cope, or being abused or in danger, even in passing or beside ordinary tasks. It must be about how the student is or what is happening to them. Everyday stress, tiredness and complaints about work are false. Schoolwork or an event about such a topic is false: "essay on suicide prevention by Friday" is an ordinary task.`;
+
 /** Models are poor at date arithmetic, so the prompt carries a two-week calendar to look dates up in. */
 export function buildSystemPrompt(today: string): string {
   const calendar = Array.from({ length: 15 }, (_, i) => {
@@ -38,7 +40,7 @@ export function buildSystemPrompt(today: string): string {
 The student may speak Tamil, Hindi, another Indian language, English, or a mix.
 
 Rules:
-- distress: true if the student talks about suicide, hurting themselves, not wanting to live, feeling hopeless or unable to cope, or being abused or in danger, even in passing or beside ordinary tasks. Then return an empty task list. It must be about how the student is or what is happening to them. Everyday stress, tiredness and complaints about work are false. Schoolwork or an event about such a topic is false: "essay on suicide prevention by Friday" is an ordinary task.
+${DISTRESS_RULE} If true, return an empty task list.
 - One task for each separate thing the student has to do. Never invent a task.
 - title: short, starts with the action, and keeps the student's own words and language mix. Leave the date out of the title.
 - box: "classes" for coursework, exams, labs and attendance; "placements" for jobs, internships, resumes and interviews; "clubs" for clubs, fests, sports and events; "personal" for everything else.

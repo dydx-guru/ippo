@@ -9,6 +9,8 @@ Built for the Sarvam Year-End Hackathon 2026.
 - Speak or type several tasks at once, for example "DBMS lab on Monday, naalaikku placement form, and call Amma".
 - Each task gets a box (Classes, Placements, Clubs, Personal) and a date if you said one.
 - The top of the screen shows one task: whatever is late or due, then whatever you have put off most.
+- "I'm stuck" asks what is in the way, then gives one step of five minutes or less with a timer. It never does the assignment for you.
+- If someone sounds in distress, Ippo stops the task talk and shows support contacts.
 - "Later" asks for a date and counts how often you have moved a task. It steps aside for today and comes back tomorrow.
 
 ## How Sarvam is used
@@ -16,7 +18,7 @@ Built for the Sarvam Year-End Hackathon 2026.
 | Service | Job |
 | --- | --- |
 | Saaras v4, `codemix` mode | Turns mixed-language speech into text |
-| Sarvam 105B, JSON output | Splits the text into tasks with a box and a date |
+| Sarvam 105B, JSON output | Splits the text into tasks with a box and a date, finds one small step when you are stuck, and notices distress |
 
 Both calls are in [`lib/sarvam.ts`](lib/sarvam.ts). The prompt is in [`lib/extract.ts`](lib/extract.ts).
 
@@ -60,6 +62,5 @@ npm run typecheck
 
 ## Next
 
-- "I'm stuck": ask what is in the way, then offer one five-minute step with a timer
 - Spoken morning brief with Bulbul
 - Photo of an assignment or notice to tasks with Document AI

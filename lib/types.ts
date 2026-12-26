@@ -28,5 +28,8 @@ export type Task = TaskDraft & {
 
 /** What the model makes of one capture. When `distress` is true there are never any tasks. */
 export type Extraction = { tasks: TaskDraft[]; distress: boolean };
-export type CaptureResult = Extraction & { transcript: string };
+/** One small thing to do when stuck. */
+export type Step = { text: string; minutes: number };
+/** `step` is set only when the student was answering "I'm stuck". */
+export type CaptureResult = Extraction & { transcript: string; step?: Step | null };
 export type CaptureError = { error: string };

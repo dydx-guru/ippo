@@ -32,6 +32,10 @@ createServer(async (req, res) => {
     }
     const said = messages[1].content;
     console.log(`chat: ${said}`);
+    if (format.json_schema?.name === "small_step") {
+      const step = { distress: /can't go on/i.test(said), step: "Open the lab manual and list the experiments left.", minutes: 1 };
+      return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify(step) } }] });
+    }
     const tomorrow = messages[0].content.match(/(\d{4}-\d\d-\d\d) \(tomorrow\)/)[1];
     const distress = /can't go on/i.test(said); // type this to see the support screen
     const tasks =

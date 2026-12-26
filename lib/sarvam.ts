@@ -1,4 +1,5 @@
-import { buildSystemPrompt, parseTasks, TASK_SCHEMA } from "./extract";
+import { buildSystemPrompt, DISTRESS_RULE, parseTasks, TASK_SCHEMA } from "./extract";
+import { buildStepPrompt, parseStep, STEP_SCHEMA } from "./stuck";
 import type { Extraction } from "./types";
 
 const TIMEOUT_MS = 30_000;
@@ -42,15 +43,15 @@ export async function transcribe(audio: Blob, filename: string): Promise<string>
 }
 
 /** Sarvam 105B with reasoning off, because the student is waiting. */
-export async function extractTasks(text: string, today: string): Promise<Extraction> {
+async function askForJson(system: string, user: string, name: string, schema: object): Promise<string> {
   const request = (responseFormat: unknown) =>
     post(
       "/v2/chat/completions",
       JSON.stringify({
         model: "sarvam-105b",
         messages: [
-          { role: "system", content: buildSystemPrompt(today) },
-          { role: "user", content: text },
+          { role: "system", content: system },
+          { role: "user", content: user },
         ],
         temperature: 0.2,
         max_tokens: 1500,
@@ -61,10 +62,7 @@ export async function extractTasks(text: string, today: string): Promise<Extract
 
   let json: unknown;
   try {
-    json = await request({
-      type: "json_schema",
-      json_schema: { name: "student_tasks", strict: true, schema: TASK_SCHEMA },
-    });
+    json = await request({ type: "json_schema", json_schema: { name, strict: true, schema } });
   } catch (err) {
     // The docs do not say whether every model takes a schema, so fall back to plain JSON mode.
     if (!(err instanceof SarvamError) || (err.status !== 400 && err.status !== 422)) throw err;
@@ -74,5 +72,15 @@ export async function extractTasks(text: string, today: string): Promise<Extract
   const content = (json as { choices?: { message?: { content?: string | null } }[] }).choices?.[0]?.message
     ?.content;
   if (!content) throw new Error("Sarvam sent an empty reply");
-  return parseTasks(content);
+  return content;
+}
+
+export async function extractTasks(text: string, today: string): Promise<Extraction> {
+  return parseTasks(await askForJson(buildSystemPrompt(today), text, "student_tasks", TASK_SCHEMA));
+}
+
+/** One step of five minutes or less for a student who is stuck on `task`. */
+export async function findStep(task: string, blocker: string, tried: string) {
+  const said = [`Task: ${task}`, tried && `Step already tried: ${tried}`, `What got in the way: ${blocker}`];
+  return parseStep(await askForJson(buildStepPrompt(DISTRESS_RULE), said.filter(Boolean).join("\n"), "small_step", STEP_SCHEMA));
 }

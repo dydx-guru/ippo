@@ -35,8 +35,9 @@ export function compareUrgency(a: Task, b: Task, today: string): number {
   );
 }
 
-/** Splits open tasks into the single one to do now and the rest. */
-export function splitNow(tasks: Task[], today: string): { now: Task | null; later: Task[] } {
+/** Splits open tasks into the single one to do now and the rest. A task being worked on stays put. */
+export function splitNow(tasks: Task[], today: string, workingOn?: string): { now: Task | null; later: Task[] } {
   const open = tasks.filter((t) => !t.doneAt).sort((a, b) => compareUrgency(a, b, today));
-  return { now: open[0] ?? null, later: open.slice(1) };
+  const now = open.find((t) => t.id === workingOn) ?? open[0] ?? null;
+  return { now, later: open.filter((t) => t !== now) };
 }
