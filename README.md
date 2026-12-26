@@ -9,6 +9,7 @@ Built for the Sarvam Year-End Hackathon 2026.
 - Speak or type several tasks at once, for example "DBMS lab on Monday, naalaikku placement form, and call Amma".
 - Each task gets a box (Classes, Placements, Clubs, Personal) and a date if you said one.
 - The top of the screen shows one task: whatever is late or due, then whatever you have put off most.
+- Photograph a notice or assignment sheet, and Ippo adds the tasks in it with their dates.
 - "I'm stuck" asks what is in the way, then gives one step of five minutes or less with a timer. It never does the assignment for you.
 - If someone sounds in distress, Ippo stops the task talk and shows support contacts.
 - "Play brief" reads out what to start with, the next two tasks and how many are left. The words also appear on screen.
@@ -20,6 +21,7 @@ Built for the Sarvam Year-End Hackathon 2026.
 | --- | --- |
 | Saaras v4, `codemix` mode | Turns mixed-language speech into text |
 | Sarvam 105B, JSON output | Splits the text into tasks with a box and a date, finds one small step when you are stuck, and notices distress |
+| Document AI Parse | Reads the text in a photo of a notice |
 | Bulbul v4 Flash | Speaks the brief |
 
 All calls are in [`lib/sarvam.ts`](lib/sarvam.ts). The prompt is in [`lib/extract.ts`](lib/extract.ts).
@@ -52,6 +54,7 @@ Each browser gets its own anonymous account, and row-level security keeps its ta
 ## Privacy and limits
 
 - Recordings go to Sarvam to be transcribed. Ippo does not store the audio.
+- Photos also go to Sarvam to be read. Your browser shrinks them first, which removes the location saved in them. Ippo does not store them.
 - Recordings stop at 28 seconds, because Sarvam's direct endpoint accepts 30.
 - To protect credits, each visitor gets 20 captures and 20 briefs per 10 minutes, and everyone together gets 300 captures and 200 briefs a day. These counts live in memory, so they reset on restart and are separate for each server instance.
 
@@ -62,6 +65,3 @@ npm test
 npm run typecheck
 ```
 
-## Next
-
-- Photo of an assignment or notice to tasks with Document AI

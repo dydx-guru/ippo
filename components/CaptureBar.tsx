@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { MAX_SECONDS, useRecorder } from "@/lib/useRecorder";
 
 export function CaptureBar(props: {
@@ -42,6 +43,17 @@ export function CaptureBar(props: {
     );
   }
 
+  async function addPhoto(file: File) {
+    props.onStart();
+    let photo: Blob;
+    try {
+      photo = await shrinkPhoto(file);
+    } catch {
+      return props.onError("Ippo can't open that photo. Try another one, or take a screenshot of it.");
+    }
+    await props.onCapture(photo, false);
+  }
+
   return (
     <form
       className="capture"
@@ -50,6 +62,26 @@ export function CaptureBar(props: {
         if (text.trim() && !locked && (await props.onCapture(text.trim(), asking))) setText("");
       }}
     >
+      {!asking && (
+        <label className="photo" data-off={locked || undefined}>
+          <input
+            type="file"
+            accept="image/*"
+            className="visually-hidden"
+            aria-label="Add tasks from a photo of a notice"
+            disabled={locked}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void addPhoto(file);
+            }}
+          />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7.5h3.5L9 5h6l1.5 2.5H20v11H4z" />
+            <circle cx="12" cy="12.75" r="3.25" />
+          </svg>
+        </label>
+      )}
       <input
         aria-label={asking ? "Type your answer" : "Type tasks"}
         placeholder={props.busy ? working : asking ? "Or say it your way" : "Or type it here"}

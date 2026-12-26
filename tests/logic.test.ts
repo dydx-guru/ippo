@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildBrief, MAX_BRIEF } from "@/lib/brief";
-import { addDays, describeDue, fixYear, isDate, nextWeekday } from "@/lib/dates";
+import { addDays, describeDue, fixYear, isDate, isoDates, nextWeekday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { buildSystemPrompt, MAX_TASKS, parseTasks } from "@/lib/extract";
 import { createLimiter } from "@/lib/rateLimit";
@@ -25,10 +25,19 @@ describe("dates", () => {
     expect(nextWeekday(today, 5)).toBe("2027-01-01");
     expect(nextWeekday(today, 6)).toBe("2026-12-26");
   });
+  it("reads notice dates day first and leaves other numbers alone", () => {
+    expect(isoDates("by 04.01.2027, or 2/1/27")).toBe("by 2027-01-04, or 2027-01-02");
+    expect(isoDates("05.01.2027-க்குள்")).toBe("2027-01-05-க்குள்");
+    expect(isoDates("Pay on 28.12.2026.")).toBe("Pay on 2026-12-28.");
+    const other = "31.02.2027, 2026-12-30, 1.2.3.4, Rs. 1,450, 10.30 am, 192.168.10.20";
+    expect(isoDates(other)).toBe(other);
+  });
   it("repairs a wrong year but leaves late work late", () => {
     expect(fixYear("2020-12-27", today)).toBe("2026-12-27");
     expect(fixYear("2026-01-05", today)).toBe("2027-01-05");
     expect(fixYear("2026-12-01", today)).toBe("2026-12-01");
+    expect(fixYear("2027-12-30", today)).toBe("2026-12-30");
+    expect(fixYear("2027-12-01", today)).toBe("2027-12-01");
     expect(fixYear("2027-03-01", today)).toBe("2027-03-01");
     expect(fixYear("2024-02-29", today)).toBe(null);
   });
@@ -194,4 +203,16 @@ describe("brief", () => {
     const long = make({ title: "x".repeat(5000), dueOn: "2026-10-01" });
     expect(buildBrief(Array(200).fill(long), today, 13).length).toBeLessThanOrEqual(MAX_BRIEF);
   });
+});
+
+it("drops a date that a photographed notice never mentions", () => {
+  const item = (title: string, day: string, date: string | null) => ({ title, box: "classes", day, date });
+  const content = JSON.stringify({
+    distress: false,
+    tasks: [item("Drive", "date", "2026-12-31"), item("Lab", "date", "2027-01-02"), item("Fees", "tomorrow", null)],
+  });
+  const due = (notice?: string) => parseTasks(content, today, notice).tasks.map((t) => t.dueOn);
+  expect(due("Lab by 2027-01-02, fees tomorrow")).toEqual([null, "2027-01-02", "2026-12-26"]);
+  expect(due("Lab 2nd Jan")[1]).toBe("2027-01-02");
+  expect(due()[0]).toBe("2026-12-31");
 });

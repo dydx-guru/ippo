@@ -8,6 +8,14 @@ export function isDate(value: unknown): value is string {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+/** Rewrites 04.01.2027 or 4/1/27 as 2027-01-04. Indian notices put the day first. */
+export function isoDates(text: string): string {
+  return text.replace(/(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d|[./-]\d)/g, (whole, d, _sep, m, y) => {
+    const date = `${y.length === 2 ? `20${y}` : y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    return isDate(date) ? date : whole;
+  });
+}
+
 /** Today in the device's own time zone. */
 export function localToday(now = new Date()): string {
   const m = String(now.getMonth() + 1).padStart(2, "0");
@@ -27,13 +35,15 @@ export function daysBetween(from: string, to: string): number {
 
 /**
  * Models sometimes write the wrong year. A date over 60 days past moves to the
- * same day this year or next; anything more recent may really be late.
+ * same day this year or next; anything more recent may really be late. A date
+ * over a year ahead moves to the next time that day comes round.
  */
 export function fixYear(date: string, today: string): string | null {
   const longPast = (d: string) => daysBetween(d, today) > 60;
-  if (!longPast(date)) return date;
   const year = Number(today.slice(0, 4));
-  return [year, year + 1].map((y) => `${y}${date.slice(4)}`).find((d) => isDate(d) && !longPast(d)) ?? null;
+  const near = [year, year + 1].map((y) => `${y}${date.slice(4)}`).filter((d) => isDate(d));
+  if (longPast(date)) return near.find((d) => !longPast(d)) ?? null;
+  return near.find((d) => d >= today && d < date) ?? date;
 }
 
 export function weekday(date: string): string {

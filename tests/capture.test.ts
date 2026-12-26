@@ -38,3 +38,36 @@ it("does not try again when the credits have run out", async () => {
   expect((await say("Call Amma")).status).toBe(502);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+const snap = (type = "image/jpeg") => {
+  const form = new FormData();
+  form.append("photo", new Blob(["x"], { type }), "p");
+  return POST(new Request("http://localhost/api/capture", { method: "POST", body: form }));
+};
+
+it("reads a photo, waits for the job, and sorts the text with real dates", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "test");
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ job_id: "j1" }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ status: "running" }))
+    .mockResolvedValueOnce(Response.json({ status: "completed" }))
+    .mockResolvedValueOnce(Response.json({ documents: [{ pages: [{ blocks: [{ text: "Call by 04.01.2027" }, { text: null }] }] }] }))
+    .mockResolvedValueOnce(reply(good));
+  vi.stubGlobal("fetch", fetch);
+  expect(await (await snap()).json()).toMatchObject({ transcript: "", tasks: [{ title: "Call Amma" }] });
+  expect(fetch.mock.calls[4]![1].body).toContain("Call by 2027-01-04");
+});
+
+it("turns away other files, and reports a job that failed", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "test");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ job_id: "j1" }))
+    .mockResolvedValueOnce(Response.json({ status: "failed" }));
+  vi.stubGlobal("fetch", fetch);
+  expect((await snap("application/pdf")).status).toBe(415);
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await snap()).status).toBe(502);
+});

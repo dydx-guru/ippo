@@ -106,7 +106,7 @@ export function Ippo() {
       };
     } else {
       const form = new FormData();
-      form.append("audio", input);
+      form.append(input.type === "image/jpeg" ? "photo" : "audio", input);
       for (const [key, value] of Object.entries({ today, ...extra })) form.append(key, value);
       init = { body: form };
     }
@@ -158,10 +158,11 @@ export function Ippo() {
         showSupport();
         return true;
       }
-      const heard = typeof input === "string" ? undefined : body.transcript;
+      const isPhoto = typeof input !== "string" && input.type === "image/jpeg";
+      const heard = typeof input === "string" || isPhoto ? undefined : body.transcript;
       if (!body.tasks.length) {
         setNotice({
-          text: heard === "" ? "No words came through. Try again, closer to the microphone." : "No task in that. Say what you need to do, like “Submit the DBMS lab on Friday”.",
+          text: isPhoto ? "No tasks found in that photo. Try again with the whole notice in view and in focus." : heard === "" ? "No words came through. Try again, closer to the microphone." : "No task in that. Say what you need to do, like “Submit the DBMS lab on Friday”.",
           heard: heard || undefined,
           problem: true,
         });
@@ -169,8 +170,9 @@ export function Ippo() {
       }
       const added = body.tasks.map((d) => createTask(d));
       put(added);
+      const count = added.length === 1 ? "Added 1 task" : `Added ${added.length} tasks`;
       setNotice({
-        text: added.length === 1 ? "Added 1 task" : `Added ${added.length} tasks`,
+        text: isPhoto ? `${count}. Check the dates against the photo.` : count,
         heard,
         undo: () => drop(added.map((t) => t.id)),
       });

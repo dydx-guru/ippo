@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { daysBetween, isDate, localToday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { createLimiter, visitorOf } from "@/lib/rateLimit";
-import { extractTasks, findStep, reason, SarvamError, transcribe } from "@/lib/sarvam";
+import { extractFromNotice, extractTasks, findStep, readPhoto, reason, SarvamError, transcribe } from "@/lib/sarvam";
 import type { CaptureError, CaptureResult } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // Vercel refuses requests over 4.5 MB
 const MAX_TEXT = 1_000;
 const MAX_TITLE = 200;
 
@@ -38,9 +39,10 @@ function readToday(value: unknown): string {
 
 const readTitle = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, MAX_TITLE) : "");
 
-/** Takes what the student said. With `stuckOn`, a task title, it returns one small step instead of tasks. */
+/** Takes what the student said, or a photo of a notice. With `stuckOn`, a task title, it returns one small step instead of tasks. */
 export async function POST(req: Request) {
   let audio: Blob | null = null;
+  let photo: Blob | null = null;
   let typed = "";
   let today: string;
   let stuckOn = "";
@@ -50,6 +52,8 @@ export async function POST(req: Request) {
       const form = await req.formData();
       const file = form.get("audio");
       audio = file instanceof Blob ? file : null;
+      const image = form.get("photo");
+      photo = image instanceof Blob ? image : null;
       today = readToday(form.get("today"));
       stuckOn = readTitle(form.get("stuckOn"));
       tried = readTitle(form.get("tried"));
@@ -65,7 +69,10 @@ export async function POST(req: Request) {
   }
 
   const type = audio?.type.split(";")[0] ?? "";
-  if (audio) {
+  if (photo) {
+    if (photo.type !== "image/jpeg" || photo.size === 0) return fail(415, "Ippo can't open that photo. Try another one.");
+    if (photo.size > MAX_PHOTO_BYTES) return fail(413, "That photo is too big. Try a smaller one.");
+  } else if (audio) {
     if (!EXTENSION[type]) return fail(415, "This browser records in a format Ippo can't read. Type the task instead.");
     if (audio.size === 0) return fail(400, "Nothing was recorded. Try again.");
     if (audio.size > MAX_AUDIO_BYTES) return fail(413, "That recording is too long. Keep it under 30 seconds.");
@@ -87,6 +94,12 @@ export async function POST(req: Request) {
   if (limit === "day") return fail(429, "Ippo has reached today's limit for everyone. Try again tomorrow.");
 
   try {
+    if (photo) {
+      const notice = await readPhoto(photo);
+      if (soundsDistressed(notice)) return support("");
+      const found = notice ? await extractFromNotice(notice, today) : { tasks: [], distress: false };
+      return NextResponse.json<CaptureResult>({ transcript: "", ...found });
+    }
     const transcript = audio
       ? await transcribe(new Blob([audio], { type }), `note.${EXTENSION[type]}`)
       : typed;
@@ -106,6 +119,6 @@ export async function POST(req: Request) {
     if (err instanceof Error && err.name === "TimeoutError") {
       return fail(504, "That took too long. Check your connection, then try again.");
     }
-    return fail(502, "Ippo couldn't sort that. Try again, or type it instead.");
+    return fail(502, photo ? "Ippo couldn't read that photo. Try again, or type it instead." : "Ippo couldn't sort that. Try again, or type it instead.");
   }
 }

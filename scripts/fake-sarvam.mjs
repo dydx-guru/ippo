@@ -66,6 +66,18 @@ createServer(async (req, res) => {
     return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify({ distress, tasks }) } }] });
   }
 
+  if (req.url === "/doc-ai/v1/job/parse") {
+    const form = await new Response(body, { headers: { "Content-Type": req.headers["content-type"] } }).formData();
+    const file = form.get("file");
+    if (!(file instanceof Blob) || form.get("output_format") !== "md") return json(res, 400, { message: "bad photo request" });
+    console.log(`photo: ${file.type} ${file.size} bytes`);
+    return json(res, 201, { job_id: "fake", status: "pending", run_id: "fake" });
+  }
+  if (req.url === "/doc-ai/v1/job/fake/status") return json(res, 200, { job_id: "fake", status: "completed" });
+  if (req.url === "/doc-ai/v1/job/fake/results") {
+    return json(res, 200, { documents: [{ pages: [{ blocks: [{ text: TRANSCRIPT }] }] }] });
+  }
+
   if (req.url === "/text-to-speech") {
     const { text, model, language_code: language } = JSON.parse(body);
     if (!text || text.length > 2500 || model !== "bulbul:v4-flash" || !language) {

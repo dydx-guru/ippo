@@ -527,7 +527,37 @@ footer {
   padding-top: 12px;
 }
 
-.capture input {
+.photo {
+  flex: none;
+  width: 48px;
+  height: 56px;
+  margin-inline: -8px -4px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  cursor: pointer;
+}
+
+.photo:focus-within {
+  outline: 3px solid var(--classes);
+}
+
+.photo[data-off] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.photo svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
+.capture > input {
   flex: 1;
   min-width: 0;
   min-height: 56px;
@@ -537,7 +567,7 @@ footer {
   background: var(--field);
 }
 
-.capture input::placeholder {
+.capture > input::placeholder {
   color: var(--soft);
   opacity: 1;
 }
