@@ -7,9 +7,8 @@ const TIMEOUT_MS = 30_000;
 export class SarvamError extends Error {
   constructor(
     readonly status: number,
-    readonly detail: string,
   ) {
-    super(`Sarvam returned ${status}: ${detail}`);
+    super(`Sarvam returned ${status}`);
   }
 }
 
@@ -27,7 +26,7 @@ async function post(path: string, body: FormData | string): Promise<unknown> {
     body,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new SarvamError(res.status, (await res.text()).slice(0, 500));
+  if (!res.ok) throw new SarvamError(res.status);
   return res.json();
 }
 
@@ -75,12 +74,35 @@ async function askForJson(system: string, user: string, name: string, schema: ob
   return content;
 }
 
+/** Describes a failure for the logs. Leaves out reply text, which can hold what the student said. */
+export function reason(err: unknown): string {
+  if (err instanceof SyntaxError) return "Model reply was not valid JSON";
+  return err instanceof Error ? `${err.name}: ${err.message}` : "Unknown error";
+}
+
+/** Tries once more when Sarvam stumbles or its reply can't be read. Refusals and timeouts are final. */
+async function retryOnce<T>(attempt: () => Promise<T>): Promise<T> {
+  try {
+    return await attempt();
+  } catch (err) {
+    const final = err instanceof SarvamError ? err.status < 500 : err instanceof Error && err.name === "TimeoutError";
+    if (final) throw err;
+    console.warn("trying Sarvam again:", reason(err));
+    return attempt();
+  }
+}
+
 export async function extractTasks(text: string, today: string): Promise<Extraction> {
-  return parseTasks(await askForJson(buildSystemPrompt(today), text, "student_tasks", TASK_SCHEMA));
+  return retryOnce(async () =>
+    parseTasks(await askForJson(buildSystemPrompt(today), text, "student_tasks", TASK_SCHEMA), today),
+  );
 }
 
 /** One step of five minutes or less for a student who is stuck on `task`. */
 export async function findStep(task: string, blocker: string, tried: string) {
   const said = [`Task: ${task}`, tried && `Step already tried: ${tried}`, `What got in the way: ${blocker}`];
-  return parseStep(await askForJson(buildStepPrompt(DISTRESS_RULE), said.filter(Boolean).join("\n"), "small_step", STEP_SCHEMA));
+  const user = said.filter(Boolean).join("\n");
+  return retryOnce(async () =>
+    parseStep(await askForJson(buildStepPrompt(DISTRESS_RULE), user, "small_step", STEP_SCHEMA)),
+  );
 }

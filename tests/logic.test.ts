@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, describeDue, isDate, nextWeekday } from "@/lib/dates";
+import { addDays, describeDue, fixYear, isDate, nextWeekday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { buildSystemPrompt, MAX_TASKS, parseTasks } from "@/lib/extract";
 import { createLimiter } from "@/lib/rateLimit";
@@ -24,6 +24,13 @@ describe("dates", () => {
     expect(nextWeekday(today, 5)).toBe("2027-01-01");
     expect(nextWeekday(today, 6)).toBe("2026-12-26");
   });
+  it("repairs a wrong year but leaves late work late", () => {
+    expect(fixYear("2020-12-27", today)).toBe("2026-12-27");
+    expect(fixYear("2026-01-05", today)).toBe("2027-01-05");
+    expect(fixYear("2026-12-01", today)).toBe("2026-12-01");
+    expect(fixYear("2027-03-01", today)).toBe("2027-03-01");
+    expect(fixYear("2024-02-29", today)).toBe(null);
+  });
   it("describes due dates", () => {
     expect(describeDue(today, today)).toBe("Today");
     expect(describeDue("2026-12-24", today)).toBe("1 day late");
@@ -42,21 +49,33 @@ describe("prompt", () => {
 
 describe("parseTasks", () => {
   it("reads fenced JSON", () => {
-    expect(parseTasks('```json\n{"tasks":[{"title":" Call  Amma ","box":"personal","due_on":null}]}\n```').tasks).toEqual([
+    expect(parseTasks('```json\n{"tasks":[{"title":" Call  Amma ","box":"personal","day":"none","date":null}]}\n```', today).tasks).toEqual([
       { title: "Call Amma", box: "personal", dueOn: null },
     ]);
   });
   it("repairs unknown boxes and bad dates, and drops empty titles", () => {
-    const reply = { tasks: [{ title: "Pay fee", box: "money", due_on: "Friday" }, { title: "  " }, null] };
-    expect(parseTasks(JSON.stringify(reply)).tasks).toEqual([{ title: "Pay fee", box: "personal", dueOn: null }]);
+    const reply = { tasks: [{ title: "Pay fee", box: "money", day: "date", date: "Friday" }, { title: "  " }, null] };
+    expect(parseTasks(JSON.stringify(reply), today).tasks).toEqual([{ title: "Pay fee", box: "personal", dueOn: null }]);
+  });
+  it("works out the date from the day the model names", () => {
+    const due = (day: string, date: string | null = null) =>
+      parseTasks(JSON.stringify({ tasks: [{ title: "x", box: "classes", day, date }] }), today).tasks[0]?.dueOn;
+    expect(due("today")).toBe("2026-12-25");
+    expect(due("tomorrow", "2020-12-27")).toBe("2026-12-26");
+    expect(due("day after tomorrow")).toBe("2026-12-27");
+    expect(due("monday")).toBe("2026-12-28");
+    expect(due("friday")).toBe("2027-01-01");
+    expect(due("date", "2027-01-15")).toBe("2027-01-15");
+    expect(due("none", "2026-12-30")).toBe(null);
+    expect(due("someday")).toBe(null);
   });
   it("caps the number of tasks", () => {
-    const tasks = Array.from({ length: 30 }, (_, i) => ({ title: `t${i}`, box: "clubs", due_on: null }));
-    expect(parseTasks(JSON.stringify({ tasks })).tasks).toHaveLength(MAX_TASKS);
+    const tasks = Array.from({ length: 30 }, (_, i) => ({ title: `t${i}`, box: "clubs", day: "none", date: null }));
+    expect(parseTasks(JSON.stringify({ tasks }), today).tasks).toHaveLength(MAX_TASKS);
   });
   it("throws on a reply that is not a task list", () => {
-    expect(() => parseTasks("Sure, I can help!")).toThrow();
-    expect(() => parseTasks('{"answer":1}')).toThrow();
+    expect(() => parseTasks("Sure, I can help!", today)).toThrow();
+    expect(() => parseTasks('{"answer":1}', today)).toThrow();
   });
 });
 
@@ -76,8 +95,8 @@ describe("distress", () => {
       expect(soundsDistressed(said), said).toBe(false);
   });
   it("drops tasks when the model reports distress", () => {
-    const reply = { distress: true, tasks: [{ title: "x", box: "classes", due_on: null }] };
-    expect(parseTasks(JSON.stringify(reply))).toEqual({ tasks: [], distress: true });
+    const reply = { distress: true, tasks: [{ title: "x", box: "classes", day: "none", date: null }] };
+    expect(parseTasks(JSON.stringify(reply), today)).toEqual({ tasks: [], distress: true });
   });
 });
 

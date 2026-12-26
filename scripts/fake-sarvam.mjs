@@ -36,18 +36,17 @@ createServer(async (req, res) => {
       const step = { distress: /can't go on/i.test(said), step: "Open the lab manual and list the experiments left.", minutes: 1 };
       return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify(step) } }] });
     }
-    const tomorrow = messages[0].content.match(/(\d{4}-\d\d-\d\d) \(tomorrow\)/)[1];
     const distress = /can't go on/i.test(said); // type this to see the support screen
     const tasks =
       said === TRANSCRIPT
         ? [
-            { title: "Submit DBMS lab record", box: "classes", due_on: tomorrow },
-            { title: "Fill placement form", box: "placements", due_on: null },
-            { title: "Call Amma", box: "personal", due_on: null },
+            { title: "Submit DBMS lab record", box: "classes", day: "tomorrow", date: null },
+            { title: "Fill placement form", box: "placements", day: "none", date: null },
+            { title: "Call Amma", box: "personal", day: "none", date: null },
           ]
         : /^(hi|hello)\b/i.test(said)
           ? []
-          : [{ title: said, box: "personal", due_on: null }];
+          : [{ title: said, box: "personal", day: "none", date: null }];
     return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify({ distress, tasks }) } }] });
   }
 

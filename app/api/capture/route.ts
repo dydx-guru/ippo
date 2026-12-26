@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { daysBetween, isDate, localToday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { createLimiter } from "@/lib/rateLimit";
-import { extractTasks, findStep, SarvamError, transcribe } from "@/lib/sarvam";
+import { extractTasks, findStep, reason, SarvamError, transcribe } from "@/lib/sarvam";
 import type { CaptureError, CaptureResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json<CaptureResult>({ transcript, ...(await extractTasks(transcript, today)) });
   } catch (err) {
-    console.error("capture failed:", err);
+    console.error("capture failed:", reason(err));
     if (err instanceof SarvamError) {
       if (err.status === 402) return fail(502, "The Sarvam credits have run out.");
       if (err.status === 401 || err.status === 403) return fail(502, "Sarvam didn't accept the API key.");

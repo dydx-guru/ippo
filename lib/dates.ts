@@ -1,6 +1,6 @@
 /** Calendar-date helpers. All dates are YYYY-MM-DD strings with no time zone. */
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -23,6 +23,17 @@ export function addDays(date: string, days: number): string {
 
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * Models sometimes write the wrong year. A date over 60 days past moves to the
+ * same day this year or next; anything more recent may really be late.
+ */
+export function fixYear(date: string, today: string): string | null {
+  const longPast = (d: string) => daysBetween(d, today) > 60;
+  if (!longPast(date)) return date;
+  const year = Number(today.slice(0, 4));
+  return [year, year + 1].map((y) => `${y}${date.slice(4)}`).find((d) => isDate(d) && !longPast(d)) ?? null;
 }
 
 export function weekday(date: string): string {
