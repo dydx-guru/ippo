@@ -33,6 +33,7 @@ createServer(async (req, res) => {
     const said = messages[1].content;
     console.log(`chat: ${said}`);
     const tomorrow = messages[0].content.match(/(\d{4}-\d\d-\d\d) \(tomorrow\)/)[1];
+    const distress = /can't go on/i.test(said); // type this to see the support screen
     const tasks =
       said === TRANSCRIPT
         ? [
@@ -43,7 +44,7 @@ createServer(async (req, res) => {
         : /^(hi|hello)\b/i.test(said)
           ? []
           : [{ title: said, box: "personal", due_on: null }];
-    return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify({ tasks }) } }] });
+    return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify({ distress, tasks }) } }] });
   }
 
   json(res, 404, { error: { message: "no such route" } });

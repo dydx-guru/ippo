@@ -1,5 +1,5 @@
 import { buildSystemPrompt, parseTasks, TASK_SCHEMA } from "./extract";
-import type { TaskDraft } from "./types";
+import type { Extraction } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -42,7 +42,7 @@ export async function transcribe(audio: Blob, filename: string): Promise<string>
 }
 
 /** Sarvam 105B with reasoning off, because the student is waiting. */
-export async function extractTasks(text: string, today: string): Promise<TaskDraft[]> {
+export async function extractTasks(text: string, today: string): Promise<Extraction> {
   const request = (responseFormat: unknown) =>
     post(
       "/v2/chat/completions",

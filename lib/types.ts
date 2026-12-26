@@ -26,5 +26,7 @@ export type Task = TaskDraft & {
   doneAt: string | null;
 };
 
-export type CaptureResult = { transcript: string; tasks: TaskDraft[] };
+/** What the model makes of one capture. When `distress` is true there are never any tasks. */
+export type Extraction = { tasks: TaskDraft[]; distress: boolean };
+export type CaptureResult = Extraction & { transcript: string };
 export type CaptureError = { error: string };

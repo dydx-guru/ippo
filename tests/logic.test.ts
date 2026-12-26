@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays, describeDue, isDate, nextWeekday } from "@/lib/dates";
+import { soundsDistressed } from "@/lib/distress";
 import { buildSystemPrompt, MAX_TASKS, parseTasks } from "@/lib/extract";
 import { createLimiter } from "@/lib/rateLimit";
 import { createTask, putOff, reschedule, splitNow } from "@/lib/tasks";
@@ -40,21 +41,42 @@ describe("prompt", () => {
 
 describe("parseTasks", () => {
   it("reads fenced JSON", () => {
-    expect(parseTasks('```json\n{"tasks":[{"title":" Call  Amma ","box":"personal","due_on":null}]}\n```')).toEqual([
+    expect(parseTasks('```json\n{"tasks":[{"title":" Call  Amma ","box":"personal","due_on":null}]}\n```').tasks).toEqual([
       { title: "Call Amma", box: "personal", dueOn: null },
     ]);
   });
   it("repairs unknown boxes and bad dates, and drops empty titles", () => {
     const reply = { tasks: [{ title: "Pay fee", box: "money", due_on: "Friday" }, { title: "  " }, null] };
-    expect(parseTasks(JSON.stringify(reply))).toEqual([{ title: "Pay fee", box: "personal", dueOn: null }]);
+    expect(parseTasks(JSON.stringify(reply)).tasks).toEqual([{ title: "Pay fee", box: "personal", dueOn: null }]);
   });
   it("caps the number of tasks", () => {
     const tasks = Array.from({ length: 30 }, (_, i) => ({ title: `t${i}`, box: "clubs", due_on: null }));
-    expect(parseTasks(JSON.stringify({ tasks }))).toHaveLength(MAX_TASKS);
+    expect(parseTasks(JSON.stringify({ tasks })).tasks).toHaveLength(MAX_TASKS);
   });
   it("throws on a reply that is not a task list", () => {
     expect(() => parseTasks("Sure, I can help!")).toThrow();
     expect(() => parseTasks('{"answer":1}')).toThrow();
+  });
+});
+
+describe("distress", () => {
+  it("catches plain statements in English, Tamil and Hindi", () => {
+    for (const said of [
+      "DBMS lab Monday and I want to die",
+      "I don’t want to live anymore",
+      "main marna chahta hoon",
+      "मैं जीना नहीं चाहती",
+      "எனக்கு சாகணும் போல இருக்கு",
+    ])
+      expect(soundsDistressed(said), said).toBe(true);
+  });
+  it("leaves ordinary tasks alone", () => {
+    for (const said of ["Kill the server process", "Essay on suicide prevention", "Deadline for lab", "நாளைக்கு lab submit பண்ணணும்"])
+      expect(soundsDistressed(said), said).toBe(false);
+  });
+  it("drops tasks when the model reports distress", () => {
+    const reply = { distress: true, tasks: [{ title: "x", box: "classes", due_on: null }] };
+    expect(parseTasks(JSON.stringify(reply))).toEqual({ tasks: [], distress: true });
   });
 });
 

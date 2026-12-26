@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { daysBetween, isDate, localToday } from "@/lib/dates";
+import { soundsDistressed } from "@/lib/distress";
 import { createLimiter } from "@/lib/rateLimit";
 import { extractTasks, SarvamError, transcribe } from "@/lib/sarvam";
 import type { CaptureError, CaptureResult } from "@/lib/types";
@@ -22,6 +23,10 @@ const EXTENSION: Record<string, string> = {
 
 function fail(status: number, error: string) {
   return NextResponse.json<CaptureError>({ error }, { status });
+}
+
+function support(transcript: string) {
+  return NextResponse.json<CaptureResult>({ transcript, tasks: [], distress: true });
 }
 
 /** The browser knows the student's date; the server only checks that it is plausible. */
@@ -64,6 +69,9 @@ export async function POST(req: Request) {
     return fail(413, `That's too long. Keep it under ${MAX_TEXT} characters.`);
   }
 
+  // Ahead of the limit, so nobody in trouble is told to wait.
+  if (soundsDistressed(typed)) return support(typed);
+
   const visitor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   const limit = checkLimit(visitor);
   if (limit === "visitor") return fail(429, "That's a lot in a short time. Wait a few minutes, then try again.");
@@ -73,8 +81,9 @@ export async function POST(req: Request) {
     const transcript = audio
       ? await transcribe(new Blob([audio], { type }), `note.${EXTENSION[type]}`)
       : typed;
-    if (!transcript) return NextResponse.json<CaptureResult>({ transcript: "", tasks: [] });
-    return NextResponse.json<CaptureResult>({ transcript, tasks: await extractTasks(transcript, today) });
+    if (!transcript) return NextResponse.json<CaptureResult>({ transcript: "", tasks: [], distress: false });
+    if (soundsDistressed(transcript)) return support(transcript);
+    return NextResponse.json<CaptureResult>({ transcript, ...(await extractTasks(transcript, today)) });
   } catch (err) {
     console.error("capture failed:", err);
     if (err instanceof SarvamError) {

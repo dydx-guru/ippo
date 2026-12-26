@@ -1,5 +1,5 @@
 import { addDays, isDate, weekday } from "./dates";
-import { BOXES, type Box, type TaskDraft } from "./types";
+import { BOXES, type Box, type Extraction, type TaskDraft } from "./types";
 
 export const MAX_TASKS = 10;
 const MAX_TITLE = 120;
@@ -7,6 +7,7 @@ const MAX_TITLE = 120;
 export const TASK_SCHEMA = {
   type: "object",
   properties: {
+    distress: { type: "boolean" },
     tasks: {
       type: "array",
       items: {
@@ -21,7 +22,7 @@ export const TASK_SCHEMA = {
       },
     },
   },
-  required: ["tasks"],
+  required: ["distress", "tasks"],
   additionalProperties: false,
 } as const;
 
@@ -37,6 +38,7 @@ export function buildSystemPrompt(today: string): string {
 The student may speak Tamil, Hindi, another Indian language, English, or a mix.
 
 Rules:
+- distress: true if the student talks about suicide, hurting themselves, not wanting to live, feeling hopeless or unable to cope, or being abused or in danger, even in passing or beside ordinary tasks. Then return an empty task list. It must be about how the student is or what is happening to them. Everyday stress, tiredness and complaints about work are false. Schoolwork or an event about such a topic is false: "essay on suicide prevention by Friday" is an ordinary task.
 - One task for each separate thing the student has to do. Never invent a task.
 - title: short, starts with the action, and keeps the student's own words and language mix. Leave the date out of the title.
 - box: "classes" for coursework, exams, labs and attendance; "placements" for jobs, internships, resumes and interviews; "clubs" for clubs, fests, sports and events; "personal" for everything else.
@@ -48,17 +50,18 @@ Calendar:
 ${calendar}
 
 Reply with JSON only, in this shape:
-{"tasks":[{"title":"Submit DBMS lab record","box":"classes","due_on":"${addDays(today, 1)}"}]}`;
+{"distress":false,"tasks":[{"title":"Submit DBMS lab record","box":"classes","due_on":"${addDays(today, 1)}"}]}`;
 }
 
 /** Reads the model's reply, dropping anything malformed rather than showing it to the student. */
-export function parseTasks(content: string): TaskDraft[] {
+export function parseTasks(content: string): Extraction {
   const start = content.indexOf("{");
   const end = content.lastIndexOf("}");
   if (start === -1 || end < start) throw new Error("Model reply held no JSON object");
 
-  const parsed: unknown = JSON.parse(content.slice(start, end + 1));
-  const list = (parsed as { tasks?: unknown }).tasks;
+  const parsed = JSON.parse(content.slice(start, end + 1)) as { distress?: unknown; tasks?: unknown };
+  if (parsed.distress === true) return { tasks: [], distress: true };
+  const list = parsed.tasks;
   if (!Array.isArray(list)) throw new Error("Model reply held no task list");
 
   const drafts: TaskDraft[] = [];
@@ -72,5 +75,5 @@ export function parseTasks(content: string): TaskDraft[] {
     });
     if (drafts.length === MAX_TASKS) break;
   }
-  return drafts;
+  return { tasks: drafts, distress: false };
 }

@@ -7,6 +7,7 @@ import { createTask, putOff, reschedule, splitNow } from "@/lib/tasks";
 import { BOX_LABEL, BOXES, type Box, type CaptureError, type CaptureResult, type Task } from "@/lib/types";
 import { CaptureBar } from "./CaptureBar";
 import { LaterMenu } from "./LaterMenu";
+import { Support } from "./Support";
 import { TaskEditor } from "./TaskEditor";
 
 type Notice = { text: string; heard?: string; undo?: () => void; problem?: boolean };
@@ -17,6 +18,7 @@ export function Ippo() {
   const [today, setToday] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sorting, setSorting] = useState(false);
+  const [support, setSupport] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
@@ -83,6 +85,10 @@ export function Ippo() {
         setNotice({ text: body.error, problem: true });
         return false;
       }
+      if (body.distress) {
+        setSupport(true);
+        return true;
+      }
       const heard = typeof input === "string" ? undefined : body.transcript;
       if (!body.tasks.length) {
         setNotice({
@@ -120,6 +126,8 @@ export function Ippo() {
       }}
     />
   );
+
+  if (support) return <Support onClose={() => setSupport(false)} />;
 
   return (
     <div className="app">
