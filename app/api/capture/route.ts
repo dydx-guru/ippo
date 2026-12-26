@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { daysBetween, isDate, localToday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
-import { createLimiter } from "@/lib/rateLimit";
+import { createLimiter, visitorOf } from "@/lib/rateLimit";
 import { extractTasks, findStep, reason, SarvamError, transcribe } from "@/lib/sarvam";
 import type { CaptureError, CaptureResult } from "@/lib/types";
 
@@ -82,8 +82,7 @@ export async function POST(req: Request) {
     return fail(503, "Ippo isn't connected to Sarvam yet. Add SARVAM_API_KEY to .env.local and restart.");
   }
 
-  const visitor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const limit = checkLimit(visitor);
+  const limit = checkLimit(visitorOf(req));
   if (limit === "visitor") return fail(429, "That's a lot in a short time. Wait a few minutes, then try again.");
   if (limit === "day") return fail(429, "Ippo has reached today's limit for everyone. Try again tomorrow.");
 

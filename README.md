@@ -11,6 +11,7 @@ Built for the Sarvam Year-End Hackathon 2026.
 - The top of the screen shows one task: whatever is late or due, then whatever you have put off most.
 - "I'm stuck" asks what is in the way, then gives one step of five minutes or less with a timer. It never does the assignment for you.
 - If someone sounds in distress, Ippo stops the task talk and shows support contacts.
+- "Play brief" reads out what to start with, the next two tasks and how many are left. The words also appear on screen.
 - "Later" asks for a date and counts how often you have moved a task. It steps aside for today and comes back tomorrow.
 
 ## How Sarvam is used
@@ -19,8 +20,9 @@ Built for the Sarvam Year-End Hackathon 2026.
 | --- | --- |
 | Saaras v4, `codemix` mode | Turns mixed-language speech into text |
 | Sarvam 105B, JSON output | Splits the text into tasks with a box and a date, finds one small step when you are stuck, and notices distress |
+| Bulbul v4 Flash | Speaks the brief |
 
-Both calls are in [`lib/sarvam.ts`](lib/sarvam.ts). The prompt is in [`lib/extract.ts`](lib/extract.ts).
+All calls are in [`lib/sarvam.ts`](lib/sarvam.ts). The prompt is in [`lib/extract.ts`](lib/extract.ts).
 
 ## Run it
 
@@ -51,7 +53,7 @@ Each browser gets its own anonymous account, and row-level security keeps its ta
 
 - Recordings go to Sarvam to be transcribed. Ippo does not store the audio.
 - Recordings stop at 28 seconds, because Sarvam's direct endpoint accepts 30.
-- To protect credits, each visitor gets 20 captures per 10 minutes, and everyone together gets 300 a day. These counts live in memory, so they reset on restart and are separate for each server instance.
+- To protect credits, each visitor gets 20 captures and 20 briefs per 10 minutes, and everyone together gets 300 captures and 200 briefs a day. These counts live in memory, so they reset on restart and are separate for each server instance.
 
 ## Checks
 
@@ -62,5 +64,4 @@ npm run typecheck
 
 ## Next
 
-- Spoken morning brief with Bulbul
 - Photo of an assignment or notice to tasks with Document AI

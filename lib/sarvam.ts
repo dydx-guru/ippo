@@ -106,3 +106,19 @@ export async function findStep(task: string, blocker: string, tried: string) {
     parseStep(await askForJson(buildStepPrompt(DISTRESS_RULE), user, "small_step", STEP_SCHEMA)),
   );
 }
+
+/** Bulbul v4 Flash, as MP3. */
+export async function speak(text: string): Promise<Uint8Array<ArrayBuffer>> {
+  const body = JSON.stringify({
+    text,
+    language_code: "en-IN",
+    model: "bulbul:v4-flash",
+    speaker: "simran_enhi_companion",
+    output_audio_codec: "mp3",
+  });
+  return retryOnce(async () => {
+    const json = (await post("/text-to-speech", body)) as { audios?: string[] };
+    if (!json.audios?.[0]) throw new Error("Sarvam sent no audio");
+    return Uint8Array.from(Buffer.from(json.audios[0], "base64"));
+  });
+}

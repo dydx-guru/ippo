@@ -10,6 +10,22 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+/** A quiet hum as base64 WAV, so there is something to play and stop. */
+function tone(seconds) {
+  const rate = 8000;
+  const wav = Buffer.alloc(44 + rate * seconds * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  [[16, 16, 4], [1, 20, 2], [1, 22, 2], [rate, 24, 4], [rate * 2, 28, 4], [2, 32, 2], [16, 34, 2]].forEach(([v, at, size]) =>
+    wav.writeUIntLE(v, at, size),
+  );
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  for (let i = 0; i < rate * seconds; i++) wav.writeInt16LE(Math.sin((i * 2 * Math.PI * 220) / rate) * 3000, 44 + i * 2);
+  return wav.toString("base64");
+}
+
 createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -48,6 +64,15 @@ createServer(async (req, res) => {
           ? []
           : [{ title: said, box: "personal", day: "none", date: null }];
     return json(res, 200, { choices: [{ message: { role: "assistant", content: JSON.stringify({ distress, tasks }) } }] });
+  }
+
+  if (req.url === "/text-to-speech") {
+    const { text, model, language_code: language } = JSON.parse(body);
+    if (!text || text.length > 2500 || model !== "bulbul:v4-flash" || !language) {
+      return json(res, 400, { error: { message: "bad voice request" } });
+    }
+    console.log(`voice: ${text}`);
+    return json(res, 200, { request_id: "fake", audios: [tone(4)] });
   }
 
   json(res, 404, { error: { message: "no such route" } });

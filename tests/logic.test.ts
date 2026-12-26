@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildBrief, MAX_BRIEF } from "@/lib/brief";
 import { addDays, describeDue, fixYear, isDate, nextWeekday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { buildSystemPrompt, MAX_TASKS, parseTasks } from "@/lib/extract";
@@ -169,5 +170,28 @@ describe("limiter", () => {
     check("b", 0);
     expect(check("c", 0)).toBe("day");
     expect(check("c", 86_400_001)).toBe("ok");
+  });
+});
+
+describe("brief", () => {
+  it("names three tasks in order and counts the rest", () => {
+    const tasks = [
+      make({ title: "Submit DBMS lab.", dueOn: "2026-12-24" }),
+      make({ title: "Placement form", dueOn: "2026-12-26" }),
+      make({ title: "Call Amma" }),
+      make({ title: "Hidden" }),
+      make({ title: "Hidden too" }),
+    ];
+    expect(buildBrief(tasks, today, 8)).toBe(
+      "Good morning. Start with: Submit DBMS lab, was due yesterday. Next: Placement form, due tomorrow. Then: Call Amma. 2 more on your list.",
+    );
+  });
+  it("says a single task simply, with a far date in full", () =>
+    expect(buildBrief([make({ title: "Fees", dueOn: "2027-01-05" })], today, 18)).toBe(
+      "Good evening. Start with: Fees, due 5 January.",
+    ));
+  it("never outgrows what the server accepts", () => {
+    const long = make({ title: "x".repeat(5000), dueOn: "2026-10-01" });
+    expect(buildBrief(Array(200).fill(long), today, 13).length).toBeLessThanOrEqual(MAX_BRIEF);
   });
 });

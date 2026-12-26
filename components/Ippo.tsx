@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { buildBrief } from "@/lib/brief";
 import { describeDue, localToday } from "@/lib/dates";
 import { soundsDistressed } from "@/lib/distress";
 import { openStore, type TaskStore } from "@/lib/store";
 import { FALLBACK_STEP } from "@/lib/stuck";
 import { createTask, putOff, reschedule, splitNow } from "@/lib/tasks";
+import { useBrief } from "@/lib/useBrief";
 import { BOX_LABEL, BOXES, type Box, type CaptureError, type CaptureResult, type Step, type Task } from "@/lib/types";
 import { CaptureBar } from "./CaptureBar";
 import { LaterMenu } from "./LaterMenu";
@@ -53,6 +55,16 @@ export function Ippo() {
   const stuckNow = stuck && stuck.taskId === now?.id ? stuck : null;
   const asking = stuckNow?.phase === "ask" || stuckNow?.phase === "pulled";
 
+  const brief = useBrief(() =>
+    setNotice((n) => ({ text: `Ippo can’t speak right now, so here it is. ${n?.text ?? ""}`, problem: true })),
+  );
+
+  function playBrief(first: Task) {
+    const text = buildBrief([first, ...later], today, new Date().getHours());
+    setNotice({ text });
+    void brief.play(text);
+  }
+
   const notSaved = () =>
     setNotice({ text: "That change wasn't saved. Check your connection, then try again.", problem: true });
 
@@ -85,6 +97,7 @@ export function Ippo() {
   }
 
   async function send(input: Blob | string, extra: Record<string, string> = {}) {
+    brief.stop();
     let init: RequestInit;
     if (typeof input === "string") {
       init = {
@@ -189,9 +202,16 @@ export function Ippo() {
     <div className="app">
       <main>
         <section className="now" aria-labelledby="now-heading">
-          <h1 id="now-heading" className="brand">
-            <span lang="ta">இப்போ</span> <span>Ippo</span>
-          </h1>
+          <div className="top">
+            <h1 id="now-heading" className="brand">
+              <span lang="ta">இப்போ</span> <span>Ippo</span>
+            </h1>
+            {now && !stuckNow && (
+              <button className="play" onClick={() => (brief.state === "off" ? playBrief(now) : brief.stop())}>
+                {brief.state === "off" ? "Play brief" : "Stop brief"}
+              </button>
+            )}
+          </div>
 
           {tasks === null || !today ? (
             <p className="now-title quiet">Opening your tasks</p>
@@ -227,7 +247,11 @@ export function Ippo() {
                     Done
                   </button>
                   <LaterMenu key={now.id} today={today} dueOn={now.dueOn} onPick={(d) => move(now, d)} />
-                  <button className="outline" onClick={() => setStuck({ taskId: now.id, phase: "ask" })}>
+                  <button className="outline" onClick={() => {
+                      brief.stop();
+                      setStuck({ taskId: now.id, phase: "ask" });
+                    }}
+                  >
                     I’m stuck
                   </button>
                 </div>
@@ -304,7 +328,10 @@ export function Ippo() {
           asking={asking}
           onCapture={(input, isAnswer) => (isAnswer && stuckNow && now ? answer(now, input) : capture(input))}
           onError={(text) => setNotice({ text, problem: true })}
-          onStart={() => setNotice(null)}
+          onStart={() => {
+            brief.stop();
+            setNotice(null);
+          }}
         />
       </footer>
     </div>

@@ -8,6 +8,8 @@ const DAY_MS = 86_400_000;
 
 type Window = { count: number; resetAt: number };
 
+export const visitorOf = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+
 export function createLimiter(perDay: number) {
   const visitors = new Map<string, Window>();
   let day: Window = { count: 0, resetAt: 0 };
